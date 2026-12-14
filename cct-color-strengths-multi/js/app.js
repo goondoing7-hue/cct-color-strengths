@@ -269,13 +269,15 @@
     return `<svg class="mq-face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="${bg}"/><circle cx="14" cy="15" r="2.4" fill="#3A3650"/><circle cx="26" cy="15" r="2.4" fill="#3A3650"/>${m}</svg>`;
   }
   // (multi) 소리로 읽어 주기 — 휴대폰·PC의 한국어 음성(Web Speech)
-  function multiSpeak(text) {
+  function multiSpeak(text, lang) {
     try {
       if (!("speechSynthesis" in window)) return false;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "ko-KR"; u.rate = 0.85; u.pitch = 1.05;
-      const v = (window.speechSynthesis.getVoices() || []).find((x) => /ko(-|_)?KR/i.test(x.lang));
+      const L = lang || "ko-KR";
+      u.lang = L; u.rate = 0.85; u.pitch = 1.05;
+      const re = L === "en-US" ? /^en(-|_)?(US|GB)?/i : /ko(-|_)?KR/i;
+      const v = (window.speechSynthesis.getVoices() || []).find((x) => re.test(x.lang));
       if (v) u.voice = v;
       window.speechSynthesis.speak(u);
       return true;
@@ -291,6 +293,10 @@
       if (pic) pic.innerHTML = q.pic || "";
       const sp = document.getElementById("btnSpeak");
       if (sp) sp.onclick = () => { if (!multiSpeak(q.text + " ... " + CCT_SCALE.map((o) => o.label).join(", "))) sp.classList.add("is-off"); };
+      const en = document.getElementById("quizEn");
+      if (en) en.textContent = q.en || "";
+      const spe = document.getElementById("btnSpeakEn");
+      if (spe) { spe.style.display = q.en ? "" : "none"; spe.onclick = () => { if (!multiSpeak((q.en || "") + " ... " + CCT_SCALE.map((o) => o.en).join(", "), "en-US")) spe.classList.add("is-off"); }; }
     }
     qNumEl.textContent = currentIndex + 1;
 
@@ -307,7 +313,7 @@
       btn.className = "scale-btn";
       btn.dataset.val = opt.value;
       if (current && current.value === opt.value) btn.classList.add("selected");
-      btn.innerHTML = MULTI_EDITION && opt.face ? `${multiFace(opt.face)}<span>${opt.label}</span>` : `<span class="dot"></span><span>${opt.label}</span>`;
+      btn.innerHTML = MULTI_EDITION && opt.face ? `${multiFace(opt.face)}<span>${opt.label}</span>${opt.en ? `<small class="mq-btn-en">${opt.en}</small>` : ""}` : `<span class="dot"></span><span>${opt.label}</span>`;
       if (MULTI_EDITION) btn.classList.add("mq-btn", "mq-" + opt.face);
       btn.addEventListener("click", () => selectAnswer(opt.value));
       quizScale.appendChild(btn);
@@ -412,7 +418,7 @@
     const opts = MT ? keys.map((k, i) => `
         <button type="button" class="tb-option mq-tb" data-key="${k}" aria-pressed="false">
           <span class="mq-tb-pic">${(MT[k] || {}).pic || ""}</span>
-          <span class="tb-text">${escapeHtml((MT[k] || {}).text || "")}</span>
+          <span class="tb-text">${escapeHtml((MT[k] || {}).text || "")}${(MT[k] || {}).en ? `<small class="mq-en-s">${escapeHtml(MT[k].en)}</small>` : ""}</span>
         </button>`).join("") : keys
       .map((k, i) => {
         const text = (isComp ? CCT_BALANCE_STATEMENTS : CCT_TIE_STATEMENTS)[k] || "";
@@ -428,7 +434,7 @@
     el.innerHTML = `
       <div class="tb-wrap${MT ? " mq-tbwrap" : ""}">
         <div class="tb-kicker">하나만 더!</div>
-        <h2 class="tb-title">${MT ? mTitle : title}</h2>
+        <h2 class="tb-title">${MT ? mTitle : title}</h2>${MT ? `<p class="mq-en-s mq-en-c">${isComp ? "Pick the picture you need more." : "Pick the picture that is more like you."}</p>` : ""}
         <p class="tb-sub">${MT ? mSub : sub}</p>
         <div class="tb-options">${opts}</div>
         <button type="button" class="btn btn-primary tb-confirm" disabled>
@@ -1884,7 +1890,90 @@
   }
   const KIDS_BAL_DEF = "가장 큰 강점을 너무 많이 쓰지 않도록 곁에서 도와주는 짝꿍 강점이에요. 점수가 낮은 강점이라는 뜻이 아니에요.";
 
+  // ---------- multi_3 · 그림 버전 결과 화면 — 컬러(색)를 크게, 그림과 짧은 문장으로 ----------
+  const MR_SPEAK_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a4.5 4.5 0 010 7M18.5 6a8 8 0 010 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function renderMultiResult(scores) {
+    resetUsed();
+    const ranked = getRanked(scores);
+    const top1 = ranked[0];
+    const comp = getComplement(top1.key, scores, ranked);
+    const cp = comp.chosen;
+    autoLogResult(scores, ranked, comp);
+    const nm = userName ? escapeHtml(userName) : "나";
+    const rawNm = userName || "나";
+    const top3 = ranked.slice(0, 3);
+    const T = (c) => (window.MULTI_TIE && window.MULTI_TIE[c.key]) || {};
+    const SE = (c) => (typeof MULTI_STRENGTH_EN !== "undefined" && MULTI_STRENGTH_EN[c.key]) || "";
+    const enLine = (t) => (t ? `<span class="mr-en" lang="en">${escapeHtml(t)}</span>` : "");
+    const sayEn = (text) => `<button type="button" class="mr-speak mr-speak--en js-say" data-lang="en-US" data-say="${escapeHtml(text)}" aria-label="Listen in English">${MR_SPEAK_SVG}<span>EN</span></button>`;
+    const isNm = (c) => `${c.ko}${josa(c.ko, "이에요", "예요")}`;
+    const say = (text) => `<button type="button" class="mr-speak js-say" data-say="${escapeHtml(text)}" aria-label="소리로 듣기">${MR_SPEAK_SVG}<span>듣기</span></button>`;
+    const dia = (c) => Math.round(28 + Math.max(0, Math.min(1, (c.score - 1) / 4)) * 40);
+    const heroSay = `${rawNm}의 컬러는 ${isNm(top1)}. ${top1.strength}. ${T(top1).text || ""}`;
+
+    resultWrap.innerHTML = `
+      <div class="mr-hero" style="--c:${top1.hex}">
+        <p class="mr-lead"><b>${nm}</b>의 컬러는 ${enLine(`${userName ? userName + "'s" : "My"} color is`)}</p>
+        <div class="mr-blob"><span>${escapeHtml(top1.ko)}<small lang="en">${escapeHtml(top1.en)}</small></span></div>
+        <p class="mr-strength">${escapeHtml(top1.strength)}${enLine(SE(top1))}</p>
+        <div class="mr-says">${say(heroSay)}${sayEn(`${userName ? userName + "'s" : "My"} color is ${top1.en}. ${SE(top1)}. ${T(top1).en || ""}`)}</div>
+      </div>
+
+      <section class="rs-block mr-sec">
+        <h2 class="rs-title">나의 컬러 TOP 3 <small class="mr-h-en" lang="en">My Top 3 Colors</small></h2>
+        <div class="mr-cards">${top3.map((c, i) => `
+          <div class="mr-card" style="--c:${c.hex}">
+            <div class="mr-card-head">
+              <span class="mr-no">${i + 1}</span>
+              <span class="mr-sw"></span>
+              <div class="mr-card-nm"><b>${escapeHtml(c.ko)} <small lang="en">${escapeHtml(c.en)}</small></b><em>${escapeHtml(c.strength)}</em>${enLine(SE(c))}</div>
+              <div class="mr-says">${say(`${i + 1}번. ${isNm(c)}. ${c.strength}. ${T(c).text || ""}`)}${sayEn(`Number ${i + 1}. ${c.en}. ${SE(c)}. ${T(c).en || ""}`)}</div>
+            </div>
+            <div class="mr-card-pic">${T(c).pic || ""}</div>
+            <p class="mr-card-txt">${escapeHtml(T(c).text || "")}${enLine(T(c).en)}</p>
+          </div>`).join("")}
+        </div>
+      </section>
+
+      <section class="rs-block mr-sec">
+        <h2 class="rs-title">나의 13가지 컬러 <small class="mr-h-en" lang="en">My 13 Colors</small></h2>
+        <p class="mr-note">동그라미가 <b>클수록</b> 내가 많이 쓰는 컬러예요.${enLine("A bigger circle means I use this color more.")}</p>
+        <div class="mr-pal">${ranked.map((c, i) => `
+          <div class="mr-pal-i${i < 3 ? " is-top" : ""}">
+            <span class="mr-pal-cell"><span class="mr-pal-dot" style="width:${dia(c)}px;height:${dia(c)}px;background:${c.hex}">${i < 3 ? i + 1 : ""}</span></span>
+            <b>${escapeHtml(c.ko)}</b><small lang="en">${escapeHtml(c.en)}</small>
+          </div>`).join("")}
+        </div>
+      </section>
+
+      <section class="rs-block mr-sec">
+        <h2 class="rs-title">함께 쓰면 좋은 컬러 <small class="mr-h-en" lang="en">A Good Partner Color</small></h2>
+        <div class="mr-bal">
+          <div class="mr-bal-pair">
+            <div class="mr-bal-c" style="--c:${top1.hex}"><span></span><b>${escapeHtml(top1.ko)}</b></div>
+            <span class="mr-plus">+</span>
+            <div class="mr-bal-c" style="--c:${cp.hex}"><span></span><b>${escapeHtml(cp.ko)}</b></div>
+          </div>
+          <p class="mr-bal-txt">${escapeHtml(cp.ko)}의 <b>‘${escapeHtml(cp.strength)}’</b>을 함께 쓰면<br/>내 컬러가 더 빛나요.${enLine(`Use ${cp.en} (${SE(cp)}) too, and your color will shine more!`)}</p>
+          <div class="mr-card mr-card--bal" style="--c:${cp.hex}">
+            <div class="mr-card-pic">${T(cp).pic || ""}</div>
+            <div class="mr-bal-row"><p class="mr-card-txt">${escapeHtml(T(cp).text || "")}${enLine(T(cp).en)}</p><div class="mr-says">${say(`함께 쓰면 좋은 컬러는 ${isNm(cp)}. ${cp.strength}. ${T(cp).text || ""}`)}${sayEn(`A good partner color is ${cp.en}. ${SE(cp)}. ${T(cp).en || ""}`)}</div></div>
+          </div>
+        </div>
+      </section>
+
+      <p class="result-note">좋은 컬러, 나쁜 컬러는 없어요.<br/>모든 컬러는 ${nm === "나" ? "나" : nm}의 소중한 힘이에요.<br/><span lang="en">There are no good or bad colors. Every color is your special power.</span></p>
+      ${buildResultActionsHTML()}
+      <div class="rs-cta-bar" id="rsCtaBar"><button type="button" class="btn btn-primary" id="btnCta">결과지(PDF) 받기</button></div>`;
+    resultWrap.querySelectorAll(".js-say").forEach((b) => b.addEventListener("click", () => multiSpeak(b.dataset.say, b.dataset.lang)));
+    document.getElementById("btnRetry").addEventListener("click", resetApp);
+    const btnPdf = document.getElementById("btnPdf");
+    if (btnPdf) btnPdf.addEventListener("click", (e) => downloadPdf(scores, ranked, e.currentTarget));
+    bindResultCta(scores, ranked);
+  }
+
   function renderKidsResult(scores) {
+    if (MULTI_EDITION) return renderMultiResult(scores);
     resetUsed();
     const ranked = getRanked(scores);
     const top1 = ranked[0];
@@ -1920,7 +2009,7 @@
         <ul class="kd-list">${(K1.shine || []).map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
       </section>
       <section class="rs-block">
-        <h2 class="rs-title">함께 쓰면 좋은 컬러</h2>
+        <h2 class="rs-title">함께 쓰면 좋은 컬러 <small class="mr-h-en" lang="en">A Good Partner Color</small></h2>
         <p class="rs-note">${KIDS_BAL_DEF}</p>
         ${kidBalanceHTML(ranked, comp)}
       </section>
@@ -2554,7 +2643,7 @@
         container.innerHTML = `
           <div class="rp-pagefoot">
             <span class="rp-pagefoot-name">럽리브 컬러코칭센터</span>
-            <span class="rp-pagefoot-num"><em class="rp-pagefoot-ver">multi_2</em>${pageNo} / ${totalPages}</span>
+            <span class="rp-pagefoot-num"><em class="rp-pagefoot-ver">multi_3</em>${pageNo} / ${totalPages}</span>
           </div>`;
         await new Promise((r) => setTimeout(r, 10));
         const fCanvas = await h2c(container, {
@@ -2893,6 +2982,13 @@
   }
 
   function bindAccessCode() {
+    // multi_3: 입장 코드 없이 이름만 쓰면 시작
+    if (!accessCodeInput) {
+      accessCodeOk = true;
+      userNameInput.addEventListener("input", updateStartState);
+      updateStartState();
+      return;
+    }
     accessCodeInput.addEventListener("input", checkAccessCode);
     accessCodeInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && verified) startQuiz();
@@ -2907,6 +3003,19 @@
   });
 
   buildColorRing();
+  if (MULTI_EDITION) {
+    // 표지: 13가지 컬러 동그라미가 둥글게
+    const orb = document.getElementById("miOrbit");
+    if (orb) {
+      const n = CCT_COLORS.length, R = 41;
+      orb.innerHTML = CCT_COLORS.map((c, i) => {
+        const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+        return `<span style="left:${(50 + R * Math.cos(a)).toFixed(2)}%;top:${(50 + R * Math.sin(a)).toFixed(2)}%;background:${c.hex};animation-delay:${(i * 0.08).toFixed(2)}s"></span>`;
+      }).join("") + `<b class="mi-orbit-me">나</b>`;
+    }
+    const mi = document.getElementById("miFaceIc");
+    if (mi) mi.innerHTML = multiFace("yes");
+  }
   bindAccessCode();
   restoreResultFromUrl();
   // 지난번에 보내지 못한 결과가 있으면 조용히 다시 보낸다 (2026-10-31)

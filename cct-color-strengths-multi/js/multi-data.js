@@ -23,6 +23,44 @@ const MULTI_ITEMS = {
   TURQUOISE: [[0, "불편하면 다른 방법으로 바꿔 봐요.", "turqChange"], [2, "정답이 없는 문제도 나만의 방법으로 풀어요.", "turqCreate"]],
 };
 
+
+// multi_3: 영어 함께 보기 (장면 이름 → 영어 문장)
+const MULTI_EN = {
+  redStart: "When I have something to do, I start first.",
+  redIdea: "When I want to do something, I do it right away.",
+  orangeTalk: "I tell my ideas well in words.",
+  orangeFeel: "I say when I feel happy and when I feel sad.",
+  yellowCurious: "I am curious when I see something new.",
+  yellowNewWay: "I want to try a new way.",
+  limeTogether: "I find a way together with my friends.",
+  limeAsk: "I ask my friends what they think first.",
+  greenRule: "I follow the same rules, even with my best friend.",
+  greenFair: "When friends fight, I don't take only one side.",
+  blueFinish: "I finish the work I am given.",
+  blueTime: "I am on time for my promises.",
+  bgCalm: "Even when I am angry, I stop and think.",
+  bgFirst: "I do my work first, even when I want to play.",
+  indigoWhy: "When something happens, I think, \u201cWhy?\u201d",
+  indigoSteps: "I sort out hard things one step at a time.",
+  purpleValue: "When I choose, I think about what is important first.",
+  purpleLearn: "Even in hard times, I find something to learn.",
+  pinkNotice: "I quickly notice when a friend's face changes.",
+  pinkCare: "When a friend looks sad, I go to them first.",
+  coralThanks: "I show thanks with words or actions.",
+  coralMakeUp: "After a fight, I make up with my friend first.",
+  goldTrust: "When I choose, I trust my own thinking.",
+  goldSpeak: "When I need to, I say my ideas clearly.",
+  turqChange: "If something is not working, I try another way.",
+  turqCreate: "I solve problems with no right answer in my own way.",
+};
+// 컬러 강점 영어 이름
+const MULTI_STRENGTH_EN = {
+  RED: "Starting first", ORANGE: "Saying it in words", YELLOW: "Loving new things", LIME: "Working together",
+  GREEN: "Being fair", BLUE: "Finishing the job", BLUE_GREEN: "Calming my mind", INDIGO: "Thinking deeply",
+  PURPLE: "Finding what matters", PINK: "Caring for others", CORAL: "Showing warm feelings", GOLD: "Believing in myself",
+  TURQUOISE: "Making my own way",
+};
+
 // ---------------------------------------------------------------------
 // 장면 그림 (300 × 190). 같은 화풍 · 같은 사람 모양. 색 옷 = 나
 // ---------------------------------------------------------------------
@@ -185,11 +223,12 @@ const MultiPic = (() => {
       if (!q) return;
       q.textTeen = q.text;
       q.text = text;
+      q.en = MULTI_EN[scene] || "";
       // multi_2: AI 일러스트(img/q/장면이름.jpg). 그림 파일이 없으면 예전 기호 그림으로.
       const svg = MultiPic.draw(scene, c.hex.replace("#", ""), n++);
       q.pic = `<img class="mq-img" src="img/q/${scene}.jpg" alt="" loading="eager" decoding="async" onerror="this.outerHTML=this.dataset.fb" data-fb='${svg.replace(/'/g, "&#39;").replace(/\n\s*/g, " ")}'>`;
       if (!window.MULTI_TIE) window.MULTI_TIE = {};
-      if (!window.MULTI_TIE[c.key]) window.MULTI_TIE[c.key] = { text, pic: q.pic }; // 동점일 때 보여 줄 그림
+      if (!window.MULTI_TIE[c.key]) window.MULTI_TIE[c.key] = { text, en: q.en, pic: q.pic }; // 동점일 때 보여 줄 그림
       picked.push(q);
     });
   });
@@ -199,8 +238,8 @@ const MultiPic = (() => {
   // 3단계 답 (점수 5 · 3 · 1)
   CCT_SCALE.length = 0;
   CCT_SCALE.push(
-    { value: 5, label: "맞아요", face: "yes" },
-    { value: 3, label: "조금 그래요", face: "mid" },
-    { value: 1, label: "아니에요", face: "no" },
+    { value: 5, label: "맞아요", en: "Yes", face: "yes" },
+    { value: 3, label: "조금 그래요", en: "A little", face: "mid" },
+    { value: 1, label: "아니에요", en: "No", face: "no" },
   );
 })();
