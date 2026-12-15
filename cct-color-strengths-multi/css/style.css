@@ -1917,3 +1917,11 @@ html, body { margin: 0; }
 @media (max-height: 560px) { .mi-orbit, .mi-title-en { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mi-orbit span { animation: none; transform: translate(-50%, -50%); } }
 .mi-meta span { color: #9a96ad; }
+
+/* (multi) 소리 듣기 안내 */
+.speak-notice { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); width: min(92vw, 380px); padding: 12px 16px; border-radius: 14px; background: rgba(34, 30, 50, 0.94); color: #fff; font-size: 13px; line-height: 1.5; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 9999; }
+.speak-notice.show { opacity: 1; transform: translate(-50%, 0); }
+.speak-notice small, .inapp-banner small { display: block; margin-top: 3px; font-size: 11px; opacity: .8; }
+.inapp-banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: min(94vw, 400px); z-index: 9998; display: flex; gap: 8px; align-items: flex-start; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 10px 12px 10px 14px; border-radius: 12px; background: #fff6e0; border: 1px solid #f3dfa6; color: #5a4310; font-size: 12.5px; line-height: 1.5; text-align: left; }
+
+.inapp-banner button { flex: 0 0 auto; border: 0; background: transparent; color: #8a6a1a; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }

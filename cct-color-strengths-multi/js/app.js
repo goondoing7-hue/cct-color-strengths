@@ -268,20 +268,96 @@
     const bg = { yes: "#FFD66B", mid: "#FFE9A8", no: "#E6E3EF" }[kind] || "#eee";
     return `<svg class="mq-face" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="${bg}"/><circle cx="14" cy="15" r="2.4" fill="#3A3650"/><circle cx="26" cy="15" r="2.4" fill="#3A3650"/>${m}</svg>`;
   }
-  // (multi) 소리로 읽어 주기 — 휴대폰·PC의 한국어 음성(Web Speech)
-  function multiSpeak(text, lang) {
+  // (multi) 소리로 읽어 주기 — 휴대폰·PC의 음성 기능(Web Speech)
+  // - 앱 안 브라우저(카카오톡·네이버 앱 등)는 음성이 막혀 있는 경우가 많아 안내를 띄움
+  // - 크롬에서 cancel() 직후 speak()가 무시되는 문제 보완(잠깐 쉬었다 재생)
+  // - 소리가 시작되지 않으면 화면에 안내
+  const IN_APP_BROWSER = /KAKAOTALK|NAVER\(inapp|NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(navigator.userAgent || "");
+  let speakVoices = [];
+  let speakUtter = null; // 크롬에서 재생 중 객체가 정리되어 끊기는 문제 방지
+  function loadSpeakVoices() {
+    try { speakVoices = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : []; } catch (e) { speakVoices = []; }
+  }
+  if (MULTI_EDITION && "speechSynthesis" in window) {
+    loadSpeakVoices();
+    try { window.speechSynthesis.addEventListener("voiceschanged", loadSpeakVoices); } catch (e) { window.speechSynthesis.onvoiceschanged = loadSpeakVoices; }
+  }
+  function speakNotice(msg) {
+    let el = document.getElementById("speakNotice");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "speakNotice";
+      el.className = "speak-notice";
+      el.setAttribute("role", "status");
+      document.body.appendChild(el);
+    }
+    el.innerHTML = msg;
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 5200);
+  }
+  function speakFailMessage() {
+    return IN_APP_BROWSER
+      ? "앱 안에서는 소리가 나오지 않을 수 있어요.<br>오른쪽 위 메뉴에서 <b>다른 브라우저로 열기</b>(크롬·사파리)를 눌러 주세요.<small>Please open this page in Chrome or Safari to listen.</small>"
+      : "이 기기에서 소리가 나오지 않아요.<br>무음 모드와 볼륨을 확인해 주세요.<small>Check silent mode and volume.</small>";
+  }
+  function multiSpeak(text, lang, btn) {
+    const L = lang || "ko-KR";
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      speakNotice(speakFailMessage());
+      if (btn) btn.classList.add("is-off");
+      return false;
+    }
     try {
-      if (!("speechSynthesis" in window)) return false;
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      if (!speakVoices.length) loadSpeakVoices();
       const u = new SpeechSynthesisUtterance(text);
-      const L = lang || "ko-KR";
       u.lang = L; u.rate = 0.85; u.pitch = 1.05;
-      const re = L === "en-US" ? /^en(-|_)?(US|GB)?/i : /ko(-|_)?KR/i;
-      const v = (window.speechSynthesis.getVoices() || []).find((x) => re.test(x.lang));
+      const re = L === "en-US" ? /^en(-|_)?(US|GB)?/i : /^ko(-|_)?KR?/i;
+      const v = speakVoices.find((x) => re.test(x.lang));
       if (v) u.voice = v;
-      window.speechSynthesis.speak(u);
+      let started = false;
+      u.onstart = () => { started = true; if (btn) btn.classList.remove("is-off"); };
+      u.onerror = (ev) => {
+        if (ev && (ev.error === "interrupted" || ev.error === "canceled")) return;
+        if (btn) btn.classList.add("is-off");
+        speakNotice(speakFailMessage());
+      };
+      speakUtter = u;
+      const run = () => {
+        try { if (synth.paused) synth.resume(); } catch (e) {}
+        synth.speak(u);
+        setTimeout(() => {
+          if (!started && !synth.speaking && speakUtter === u) {
+            if (btn) btn.classList.add("is-off");
+            speakNotice(speakFailMessage());
+          }
+        }, 1800);
+      };
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        setTimeout(run, 150); // 크롬: 취소 직후 바로 재생하면 무시되는 문제
+      } else {
+        run(); // 첫 재생은 터치 직후 바로(아이폰 정책)
+      }
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      if (btn) btn.classList.add("is-off");
+      speakNotice(speakFailMessage());
+      return false;
+    }
+  }
+  // 앱 안 브라우저로 열었을 때 첫 화면에 한 번 안내
+  if (MULTI_EDITION && IN_APP_BROWSER) {
+    window.addEventListener("load", () => {
+      if (document.getElementById("inappBanner")) return;
+      const bn = document.createElement("div");
+      bn.id = "inappBanner";
+      bn.className = "inapp-banner";
+      bn.innerHTML = "<span>🔊 <b>소리 듣기</b>를 쓰려면 오른쪽 위 메뉴에서 <b>다른 브라우저로 열기</b>(크롬·사파리)를 눌러 주세요.<small>To use audio, open this page in Chrome or Safari.</small></span><button type=\"button\" aria-label=\"닫기\">×</button>";
+      bn.querySelector("button").addEventListener("click", () => bn.remove());
+      document.body.appendChild(bn);
+    });
   }
 
   function renderQuestion() {
@@ -292,11 +368,11 @@
       const pic = document.getElementById("quizPic");
       if (pic) pic.innerHTML = q.pic || "";
       const sp = document.getElementById("btnSpeak");
-      if (sp) sp.onclick = () => { if (!multiSpeak(q.text + " ... " + CCT_SCALE.map((o) => o.label).join(", "))) sp.classList.add("is-off"); };
+      if (sp) sp.onclick = () => { multiSpeak(q.text + " ... " + CCT_SCALE.map((o) => o.label).join(", "), "ko-KR", sp); };
       const en = document.getElementById("quizEn");
       if (en) en.textContent = q.en || "";
       const spe = document.getElementById("btnSpeakEn");
-      if (spe) { spe.style.display = q.en ? "" : "none"; spe.onclick = () => { if (!multiSpeak((q.en || "") + " ... " + CCT_SCALE.map((o) => o.en).join(", "), "en-US")) spe.classList.add("is-off"); }; }
+      if (spe) { spe.style.display = q.en ? "" : "none"; spe.onclick = () => { multiSpeak((q.en || "") + " ... " + CCT_SCALE.map((o) => o.en).join(", "), "en-US", spe); }; }
     }
     qNumEl.textContent = currentIndex + 1;
 
@@ -1965,7 +2041,7 @@
       <p class="result-note">좋은 컬러, 나쁜 컬러는 없어요.<br/>모든 컬러는 ${nm === "나" ? "나" : nm}의 소중한 힘이에요.<br/><span lang="en">There are no good or bad colors. Every color is your special power.</span></p>
       ${buildResultActionsHTML()}
       <div class="rs-cta-bar" id="rsCtaBar"><button type="button" class="btn btn-primary" id="btnCta">결과지(PDF) 받기</button></div>`;
-    resultWrap.querySelectorAll(".js-say").forEach((b) => b.addEventListener("click", () => multiSpeak(b.dataset.say, b.dataset.lang)));
+    resultWrap.querySelectorAll(".js-say").forEach((b) => b.addEventListener("click", () => multiSpeak(b.dataset.say, b.dataset.lang, b)));
     document.getElementById("btnRetry").addEventListener("click", resetApp);
     const btnPdf = document.getElementById("btnPdf");
     if (btnPdf) btnPdf.addEventListener("click", (e) => downloadPdf(scores, ranked, e.currentTarget));
@@ -2643,7 +2719,7 @@
         container.innerHTML = `
           <div class="rp-pagefoot">
             <span class="rp-pagefoot-name">럽리브 컬러코칭센터</span>
-            <span class="rp-pagefoot-num"><em class="rp-pagefoot-ver">multi_3</em>${pageNo} / ${totalPages}</span>
+            <span class="rp-pagefoot-num"><em class="rp-pagefoot-ver">multi_4</em>${pageNo} / ${totalPages}</span>
           </div>`;
         await new Promise((r) => setTimeout(r, 10));
         const fCanvas = await h2c(container, {
